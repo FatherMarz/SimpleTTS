@@ -78,10 +78,6 @@ local function speakSelection()
     hs.alert.show("TTS: nothing selected")
     return
   end
-  if #text > 8000 then
-    text = text:sub(1, 8000)
-    hs.alert.show("TTS: selection truncated to 8000 chars")
-  end
 
   postJson("/speak", { text = text }, function(status)
     if status ~= 200 then hs.alert.show("TTS error " .. tostring(status)) end
