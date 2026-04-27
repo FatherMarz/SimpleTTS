@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+
+# Generated / runtime
+models/
+config.json
+server.log
+uv.lock
+
+# Editor noise
+.idea/
+.vscode/
+*.swp
