@@ -19,6 +19,7 @@ local state = {
   voice = "af_heart",
   speed = 1.0,
   voices = {},
+  lastSpoken = nil,  -- text last sent to /speak; used for toggle behaviour
 }
 
 local function postJson(path, payload, cb)
@@ -65,28 +66,61 @@ local function testCurrentVoice()
   })
 end
 
+local function stopSpeech(opts)
+  opts = opts or {}
+  postJson("/stop", {}, function(status, body)
+    if opts.cb then
+      local stopped = false
+      if status == 200 then
+        local ok, resp = pcall(hs.json.decode, body)
+        if ok and resp and resp.stopped then stopped = true end
+      end
+      opts.cb(stopped)
+    end
+  end)
+  if not opts.silent then hs.alert.show("Stopped", 0.4) end
+end
+
+-- Cmd+I is a toggle:
+--   nothing selected, idle      → alert
+--   nothing selected, playing   → stop
+--   same selection, playing     → stop
+--   same selection, idle        → re-read
+--   new selection (any state)   → speak it (server cancels current)
 local function speakSelection()
   local saved = hs.pasteboard.getContents()
   hs.pasteboard.clearContents()
   hs.eventtap.keyStroke({ "cmd" }, "c", 0)
   hs.timer.usleep(180000)
   local text = hs.pasteboard.getContents()
-
   if saved ~= nil then hs.pasteboard.setContents(saved) end
 
-  if not text or text:gsub("%s+", "") == "" then
-    hs.alert.show("TTS: nothing selected")
+  local hasText = text and text:gsub("%s+", "") ~= ""
+
+  if (not hasText) or text == state.lastSpoken then
+    stopSpeech({
+      silent = true,
+      cb = function(stopped)
+        if stopped then
+          state.lastSpoken = nil
+          hs.alert.show("Stopped", 0.4)
+        elseif hasText then
+          postJson("/speak", { text = text })
+        else
+          hs.alert.show("TTS: nothing selected")
+        end
+      end,
+    })
     return
   end
 
+  state.lastSpoken = text
   postJson("/speak", { text = text }, function(status)
-    if status ~= 200 then hs.alert.show("TTS error " .. tostring(status)) end
+    if status ~= 200 then
+      hs.alert.show("TTS error " .. tostring(status))
+      state.lastSpoken = nil
+    end
   end)
-end
-
-local function stopSpeech()
-  postJson("/stop", {})
-  hs.alert.show("Stopped", 0.4)
 end
 
 -- ─── Menubar ───────────────────────────────────────────────
